@@ -96,6 +96,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     private boolean isTvMode = false;
     private boolean isFullscreen = false;
+    private boolean initialLandscape = false;
     private float playbackSpeed = 1.0f;
     private int playGeneration = 0;
 
@@ -134,6 +135,7 @@ public class PlayerActivity extends AppCompatActivity {
     private ImageView nextEpBtn;
     private TextView speedOverlayBtn;
     private ImageView fsBtn;
+    private View detailFullscreenBtn;
 
     // TV-specific views & state
     private TextView tvTitleTv;
@@ -195,6 +197,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
         currentVodId = item.id;
         isTvMode = TvHelper.isTv(this);
+        initialLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         if (isTvMode) {
             isFullscreen = true;
         }
@@ -244,6 +247,8 @@ public class PlayerActivity extends AppCompatActivity {
         lpLoad.gravity = Gravity.CENTER;
         videoBox.addView(loadingBar, lpLoad);
 
+        buildHudOverlay(dp);
+
         if (isTvMode) {
             buildTvPlayerOverlay(dp);
             root.addView(videoBox, new LinearLayout.LayoutParams(
@@ -257,8 +262,12 @@ public class PlayerActivity extends AppCompatActivity {
 
             detailScroll = new ScrollView(this);
             detailScroll.setBackgroundColor(UiTheme.bg(this));
+            detailScroll.setClipChildren(false);
+            detailScroll.setClipToPadding(false);
             infoContainer = new LinearLayout(this);
             infoContainer.setOrientation(LinearLayout.VERTICAL);
+            infoContainer.setClipChildren(false);
+            infoContainer.setClipToPadding(false);
             infoContainer.setPadding((int) (14 * dp), (int) (12 * dp), (int) (14 * dp), (int) (28 * dp));
 
             errorTv = new TextView(this);
@@ -337,7 +346,11 @@ public class PlayerActivity extends AppCompatActivity {
                     return;
                 }
                 if (isFullscreen) {
-                    toggleFullscreen();
+                    if (controlsVisible) {
+                        hideControlsNow();
+                    } else {
+                        toggleFullscreen();
+                    }
                     return;
                 }
                 finish();
@@ -390,6 +403,8 @@ public class PlayerActivity extends AppCompatActivity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setClipChildren(false);
+        topBar.setClipToPadding(false);
         GradientDrawable topGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x00000000 });
         topBar.setBackground(topGrad);
@@ -461,6 +476,8 @@ public class PlayerActivity extends AppCompatActivity {
         // 底部两行控制栏：第一行 进度条 + 时间；第二行 播放/暂停 + 下一集 + (间距) + 倍速 + 全屏
         LinearLayout bottomWrap = new LinearLayout(this);
         bottomWrap.setOrientation(LinearLayout.VERTICAL);
+        bottomWrap.setClipChildren(false);
+        bottomWrap.setClipToPadding(false);
         GradientDrawable botGrad = new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xDD000000, 0x00000000 });
         bottomWrap.setBackground(botGrad);
@@ -469,6 +486,8 @@ public class PlayerActivity extends AppCompatActivity {
         LinearLayout progressRow = new LinearLayout(this);
         progressRow.setOrientation(LinearLayout.HORIZONTAL);
         progressRow.setGravity(Gravity.CENTER_VERTICAL);
+        progressRow.setClipChildren(false);
+        progressRow.setClipToPadding(false);
 
         curTimeTv = new TextView(this);
         curTimeTv.setText("00:00");
@@ -478,6 +497,7 @@ public class PlayerActivity extends AppCompatActivity {
         progressRow.addView(curTimeTv);
 
         seekBar = createSeekBar(dp);
+        TvHelper.applySeekBarFocus(seekBar);
         progressRow.addView(seekBar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         durTimeTv = new TextView(this);
@@ -492,6 +512,8 @@ public class PlayerActivity extends AppCompatActivity {
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
+        actionRow.setClipChildren(false);
+        actionRow.setClipToPadding(false);
         actionRow.setPadding(0, (int) (2 * dp), 0, 0);
 
         playPauseBtn = makeIconBtn(dp, R.drawable.ic_player_pause, 36);
@@ -514,6 +536,7 @@ public class PlayerActivity extends AppCompatActivity {
         actionRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         speedOverlayBtn = new TextView(this);
+        speedOverlayBtn.setId(View.generateViewId());
         speedOverlayBtn.setText(formatSpeed(playbackSpeed));
         speedOverlayBtn.setTextColor(Color.WHITE);
         speedOverlayBtn.setTextSize(13);
@@ -522,6 +545,7 @@ public class PlayerActivity extends AppCompatActivity {
         speedOverlayBtn.setPadding((int) (10 * dp), (int) (5 * dp), (int) (10 * dp), (int) (5 * dp));
         speedOverlayBtn.setClickable(true);
         speedOverlayBtn.setFocusable(true);
+        TvHelper.applyChipFocus(speedOverlayBtn);
         speedOverlayBtn.setOnClickListener(v -> {
             showSpeedDialog();
             scheduleHideControls();
@@ -545,7 +569,56 @@ public class PlayerActivity extends AppCompatActivity {
         bottomLp.gravity = Gravity.BOTTOM;
         controlsOverlay.addView(bottomWrap, bottomLp);
 
+        updateMobileOverlayFocusChain();
         scheduleHideControls();
+    }
+
+    private void updateMobileOverlayFocusChain() {
+        if (isTvMode || backBtn == null || seekBar == null || playPauseBtn == null || fsBtn == null)
+            return;
+
+        List<View> topViews = new ArrayList<>();
+        topViews.add(backBtn);
+        if (castBtn != null)
+            topViews.add(castBtn);
+        if (pipBtn != null && pipBtn.getVisibility() == View.VISIBLE)
+            topViews.add(pipBtn);
+        if (epListBtn != null)
+            topViews.add(epListBtn);
+        if (gearBtn != null)
+            topViews.add(gearBtn);
+
+        for (int i = 0; i < topViews.size(); i++) {
+            View cur = topViews.get(i);
+            cur.setNextFocusLeftId(i > 0 ? topViews.get(i - 1).getId() : cur.getId());
+            cur.setNextFocusRightId(i < topViews.size() - 1 ? topViews.get(i + 1).getId() : cur.getId());
+            cur.setNextFocusUpId(cur.getId());
+            cur.setNextFocusDownId(seekBar.getId());
+        }
+
+        boolean hasNext = hasNextEpisode();
+        if (nextEpBtn != null) {
+            nextEpBtn.setFocusable(hasNext);
+        }
+
+        List<View> botViews = new ArrayList<>();
+        botViews.add(playPauseBtn);
+        if (nextEpBtn != null && hasNext)
+            botViews.add(nextEpBtn);
+        if (speedOverlayBtn != null)
+            botViews.add(speedOverlayBtn);
+        botViews.add(fsBtn);
+
+        for (int i = 0; i < botViews.size(); i++) {
+            View cur = botViews.get(i);
+            cur.setNextFocusLeftId(i > 0 ? botViews.get(i - 1).getId() : cur.getId());
+            cur.setNextFocusRightId(i < botViews.size() - 1 ? botViews.get(i + 1).getId() : cur.getId());
+            cur.setNextFocusUpId(seekBar.getId());
+            cur.setNextFocusDownId(isFullscreen ? cur.getId() : View.NO_ID);
+        }
+
+        seekBar.setNextFocusUpId(backBtn.getId());
+        seekBar.setNextFocusDownId(playPauseBtn.getId());
     }
 
     private void updateMobileOverlayMeta() {
@@ -568,12 +641,12 @@ public class PlayerActivity extends AppCompatActivity {
         if (speedOverlayBtn != null) {
             speedOverlayBtn.setText(formatSpeed(playbackSpeed));
         }
+        updateMobileOverlayFocusChain();
     }
 
-    // ==================== TV Fullscreen Remote-Friendly Overlay & Drawer ====================
+    // ==================== Shared Center HUD ====================
 
-    private void buildTvPlayerOverlay(float dp) {
-        // 中央 HUD 提示（独立于控制栏，快进/快退/暂停时可见）
+    private void buildHudOverlay(float dp) {
         tvHudTv = new TextView(this);
         tvHudTv.setTextColor(Color.WHITE);
         tvHudTv.setTextSize(18);
@@ -590,7 +663,11 @@ public class PlayerActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hudLp.gravity = Gravity.CENTER;
         videoBox.addView(tvHudTv, hudLp);
+    }
 
+    // ==================== TV Fullscreen Remote-Friendly Overlay & Drawer ====================
+
+    private void buildTvPlayerOverlay(float dp) {
         // 错误提示浮层
         tvErrorBanner = new TextView(this);
         tvErrorBanner.setTextColor(0xFFFFB4B4);
@@ -1502,13 +1579,20 @@ public class PlayerActivity extends AppCompatActivity {
 
         infoContainer.addView(titleRow, titleRowLp);
 
-        // 2. 四格快捷操作栏（下一集 / 倍速 / 投屏 / 画中画或全屏）
+        // 2. 快捷操作栏（全屏 / 下一集 / 倍速 / 投屏 / 小窗）
         LinearLayout actionBar = new LinearLayout(this);
         actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setGravity(Gravity.CENTER);
+        actionBar.setClipChildren(false);
+        actionBar.setClipToPadding(false);
         LinearLayout.LayoutParams actionBarLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionBarLp.bottomMargin = (int) (14 * dp);
+
+        LinearLayout actFs = makeQuickActionItem(dp, R.drawable.ic_player_fullscreen, "全屏", false, true);
+        actFs.setOnClickListener(v -> toggleFullscreen());
+        detailFullscreenBtn = actFs;
+        actionBar.addView(actFs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean hasNext = hasNextEpisode();
         LinearLayout actNext = makeQuickActionItem(dp, R.drawable.ic_player_next, "下一集", false, hasNext);
@@ -1534,10 +1618,6 @@ public class PlayerActivity extends AppCompatActivity {
             LinearLayout actPip = makeQuickActionItem(dp, R.drawable.ic_player_pip, "小窗", false, true);
             actPip.setOnClickListener(v -> enterPip());
             actionBar.addView(actPip, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        } else {
-            LinearLayout actFs = makeQuickActionItem(dp, R.drawable.ic_player_fullscreen, "全屏", false, true);
-            actFs.setOnClickListener(v -> toggleFullscreen());
-            actionBar.addView(actFs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
         infoContainer.addView(actionBar, actionBarLp);
@@ -1546,6 +1626,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (hasSynopsisOrCast()) {
             LinearLayout synopsisCard = UiTheme.makeCard(this);
             synopsisCard.setPadding((int) (14 * dp), (int) (13 * dp), (int) (14 * dp), (int) (13 * dp));
+            TvHelper.applyListRowFocus(synopsisCard);
             LinearLayout.LayoutParams synLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             synLp.bottomMargin = (int) (14 * dp);
@@ -1653,6 +1734,8 @@ public class PlayerActivity extends AppCompatActivity {
         if (hasSeasons || hasLines || hasQualities || hasEpisodes) {
             LinearLayout playCard = UiTheme.makeCard(this);
             playCard.setPadding((int) (14 * dp), (int) (14 * dp), (int) (14 * dp), (int) (14 * dp));
+            playCard.setClipChildren(false);
+            playCard.setClipToPadding(false);
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cardLp.bottomMargin = (int) (16 * dp);
@@ -1728,6 +1811,7 @@ public class PlayerActivity extends AppCompatActivity {
                     episodesReversed = !episodesReversed;
                     renderDetailUi();
                 });
+                TvHelper.applyChipFocus(sortPill);
                 cardHeader.addView(sortPill);
             }
 
@@ -1741,7 +1825,11 @@ public class PlayerActivity extends AppCompatActivity {
             if (hasSeasons) {
                 HorizontalScrollView hsv = new HorizontalScrollView(this);
                 hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setClipChildren(false);
+                hsv.setClipToPadding(false);
                 LinearLayout row = new LinearLayout(this);
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
                 for (Models.SeasonOption s : detail.seasons) {
                     boolean active = s.sid.equals(currentVodId);
                     TextView chip = makeOutlinedChip(dp, s.title, active, true);
@@ -1759,7 +1847,11 @@ public class PlayerActivity extends AppCompatActivity {
             if (hasLines) {
                 HorizontalScrollView hsv = new HorizontalScrollView(this);
                 hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setClipChildren(false);
+                hsv.setClipToPadding(false);
                 LinearLayout row = new LinearLayout(this);
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
                 int epCount = detail != null ? detail.episodes.size() : 0;
                 for (Models.PlayLine l : lines) {
                     boolean active = selectedLine == l;
@@ -1782,7 +1874,11 @@ public class PlayerActivity extends AppCompatActivity {
             if (hasQualities) {
                 HorizontalScrollView hsv = new HorizontalScrollView(this);
                 hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setClipChildren(false);
+                hsv.setClipToPadding(false);
                 LinearLayout row = new LinearLayout(this);
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
                 for (Models.QualityOption q : detail.qualities) {
                     boolean active = selectedQuality != null && selectedQuality == q.value;
                     TextView chip = makeOutlinedChip(dp, q.label, active, true);
@@ -1813,6 +1909,8 @@ public class PlayerActivity extends AppCompatActivity {
                 for (int r = 0; r < showCount; r += cols) {
                     LinearLayout row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setClipChildren(false);
+                    row.setClipToPadding(false);
                     LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     rowLp.bottomMargin = (int) (8 * dp);
@@ -1868,6 +1966,7 @@ public class PlayerActivity extends AppCompatActivity {
                         episodesExpanded = !episodesExpanded;
                         renderDetailUi();
                     });
+                    TvHelper.applyChipFocus(togglePill);
 
                     LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1904,6 +2003,12 @@ public class PlayerActivity extends AppCompatActivity {
         tv.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
         tv.setSingleLine(true);
         col.addView(tv);
+        if (enabled) {
+            TvHelper.applyChipFocus(col);
+        } else {
+            col.setFocusable(false);
+            col.setClickable(false);
+        }
         return col;
     }
 
@@ -1930,8 +2035,12 @@ public class PlayerActivity extends AppCompatActivity {
         }
         tv.setBackground(bg);
         tv.setEnabled(enabled);
-        if (!enabled)
+        if (enabled) {
+            TvHelper.applyChipFocus(tv);
+        } else {
+            tv.setFocusable(false);
             tv.setAlpha(0.45f);
+        }
         return tv;
     }
 
@@ -1968,6 +2077,7 @@ public class PlayerActivity extends AppCompatActivity {
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         cell.addView(tv);
+        TvHelper.applyChipFocus(cell);
         return cell;
     }
 
@@ -2006,19 +2116,29 @@ public class PlayerActivity extends AppCompatActivity {
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView closeBtn = UiTheme.makePillButton(this, "关闭", false);
+        closeBtn.setId(View.generateViewId());
         closeBtn.setOnClickListener(v -> dialog.dismiss());
         header.addView(closeBtn);
         box.addView(header);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipChildren(false);
+        scroll.setClipToPadding(false);
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setClipChildren(false);
+        grid.setClipToPadding(false);
+        grid.setPadding((int) (4 * dp), (int) (4 * dp), (int) (4 * dp), (int) (4 * dp));
 
         List<Models.Episode> ordered = getOrderedEpisodes();
         int cols = isFullscreen ? 5 : 4;
+        List<View> gridViews = new ArrayList<>();
+        View initialFocus = null;
         for (int r = 0; r < ordered.size(); r += cols) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowLp.bottomMargin = (int) (8 * dp);
@@ -2031,16 +2151,24 @@ public class PlayerActivity extends AppCompatActivity {
                     Models.Episode ep = ordered.get(idx);
                     boolean active = ep.episodeIndex == episodeIndex;
                     LinearLayout cell = makeEpisodeGridCell(dp, ep.title, active);
+                    cell.setId(View.generateViewId());
                     cell.setOnClickListener(v -> {
                         dialog.dismiss();
                         playEpisode(ep, selectedQuality);
                     });
                     row.addView(cell, cellLp);
+                    gridViews.add(cell);
+                    if (active)
+                        initialFocus = cell;
                 } else {
                     row.addView(new View(this), cellLp);
                 }
             }
             grid.addView(row, rowLp);
+        }
+        wireGridFocus(gridViews, cols, closeBtn.getId());
+        if (!gridViews.isEmpty()) {
+            closeBtn.setNextFocusDownId(gridViews.get(0).getId());
         }
         scroll.addView(grid);
 
@@ -2055,6 +2183,15 @@ public class PlayerActivity extends AppCompatActivity {
             dialog.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialog.show();
+        final View focusTarget = initialFocus != null ? initialFocus : (gridViews.isEmpty() ? closeBtn : gridViews.get(0));
+        focusTarget.post(() -> {
+            focusTarget.requestFocus();
+            if (focusTarget.getParent() instanceof View) {
+                View parentRow = (View) focusTarget.getParent();
+                int y = Math.max(0, parentRow.getTop() - (int) (48 * dp));
+                scroll.smoothScrollTo(0, y);
+            }
+        });
     }
 
     // ==================== Shared Helpers ====================
@@ -2097,12 +2234,14 @@ public class PlayerActivity extends AppCompatActivity {
 
     private ImageView makeIconBtn(float dp, int resId, int sizeDp) {
         ImageView iv = new ImageView(this);
+        iv.setId(View.generateViewId());
         iv.setImageResource(resId);
         int pad = (int) (6 * dp);
         iv.setPadding(pad, pad, pad, pad);
         iv.setLayoutParams(new LinearLayout.LayoutParams((int) (sizeDp * dp), (int) (sizeDp * dp)));
         iv.setClickable(true);
         iv.setFocusable(true);
+        TvHelper.applyChipFocus(iv);
         return iv;
     }
 
@@ -2197,11 +2336,11 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         if (player.isPlaying()) {
             player.pause();
-            if (isTvMode)
+            if (isTvMode || isFullscreen)
                 showTvHud("⏸ 已暂停");
         } else {
             player.play();
-            if (isTvMode)
+            if (isTvMode || isFullscreen)
                 showTvHud("▶ 继续播放");
         }
         updatePlayPauseUi();
@@ -2235,7 +2374,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
         if (curTimeTv != null)
             curTimeTv.setText(formatTime(target));
-        if (isTvMode) {
+        if (isTvMode || isFullscreen) {
             String arrow = deltaMs >= 0 ? "⏩ +" + (deltaMs / 1000) + "秒" : "⏪ " + (deltaMs / 1000) + "秒";
             String suffix = dur > 0 ? ("  " + formatTime(target) + " / " + formatTime(dur))
                     : ("  " + formatTime(target));
@@ -2250,7 +2389,8 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         isFullscreen = !isFullscreen;
         setRequestedOrientation(isFullscreen ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                : (initialLandscape ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
         if (isFullscreen) {
             hideSystemBars();
         } else {
@@ -2273,7 +2413,17 @@ public class PlayerActivity extends AppCompatActivity {
             else
                 ViewCompat.requestApplyInsets(root);
         }
-        showControllerNow(false);
+        updateMobileOverlayFocusChain();
+        if (isFullscreen) {
+            showControllerNow(true);
+        } else {
+            showControllerNow(false);
+            if (detailFullscreenBtn != null) {
+                detailFullscreenBtn.post(() -> detailFullscreenBtn.requestFocus());
+            } else if (fsBtn != null) {
+                fsBtn.post(() -> fsBtn.requestFocus());
+            }
+        }
     }
 
     private void enterPip() {
@@ -2834,12 +2984,77 @@ public class PlayerActivity extends AppCompatActivity {
                 return handleTvKeyDown(code, event);
             }
 
-            // 非 TV 全屏下按返回退出全屏
-            if (code == KeyEvent.KEYCODE_BACK && isFullscreen) {
+            return handleMobileKeyDown(code, event);
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private boolean handleMobileKeyDown(int code, KeyEvent event) {
+        boolean inPlayerArea = isFullscreen
+                || (playerView != null && playerView.hasFocus())
+                || (controlsOverlay != null && controlsOverlay.hasFocus());
+
+        if (isFullscreen && code == KeyEvent.KEYCODE_BACK) {
+            if (controlsVisible) {
+                hideControlsNow();
+            } else {
                 toggleFullscreen();
+            }
+            return true;
+        }
+
+        if (!controlsVisible && inPlayerArea) {
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                seekByDelta(10000);
+                return true;
+            } else if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                seekByDelta(-10000);
+                return true;
+            } else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                togglePlayPause();
+                showControllerNow(true);
+                return true;
+            } else if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MENU) {
+                showControllerNow(true);
+                return true;
+            } else if (code == KeyEvent.KEYCODE_DPAD_DOWN && isFullscreen) {
+                showQuickEpisodesDialog();
                 return true;
             }
+            return super.dispatchKeyEvent(event);
         }
+
+        if (controlsVisible && inPlayerArea) {
+            if (code == KeyEvent.KEYCODE_MENU) {
+                showQuickEpisodesDialog();
+                return true;
+            }
+            if (seekBar != null && seekBar.hasFocus()) {
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    seekByDelta(-15000);
+                    scheduleHideControls();
+                    return true;
+                } else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    seekByDelta(15000);
+                    scheduleHideControls();
+                    return true;
+                } else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                    togglePlayPause();
+                    scheduleHideControls();
+                    return true;
+                }
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                    || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                scheduleHideControls();
+                if (playerView != null && playerView.hasFocus() && playPauseBtn != null) {
+                    playPauseBtn.requestFocus();
+                    return true;
+                }
+            }
+        }
+
         return super.dispatchKeyEvent(event);
     }
 
